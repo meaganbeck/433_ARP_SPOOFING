@@ -2,6 +2,14 @@
 **#Overview:**\
 This software is intended to detect and mitigate ARP spoofing attacks on a local network. ARP spoofing is a common attack over a network in which the attacker sends ARP messages to the user, claiming to possess an IP address that is not their own. This leads to traffic being redirected to the attacker's machine.
 
+**#Architecture:**\
+ONE python process
+ONE tshark capture
+MULTI-INTERFACE awareness
+EVENT-DRIVEN packet loop
+PER-Interface state containers
+GRACEFUL shutdown + kernel restore
+
 **#Features:**\
 Continuous capture of ARP packets on the user’s network interface.
 Detection of both incoming and outgoing ARP requests and replies.
