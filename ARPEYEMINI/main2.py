@@ -89,7 +89,8 @@ def main():
             continue
 
         state = INTERFACE_STATE[iface]
-
+        print(type(state))
+        print(state)
         handle_packet(packet, state)
 
     restore_kernel()

@@ -25,9 +25,9 @@ def handle_packet(packet, state):
     request_queue = state["request_queue"]
 
     """time.time() conditions in order to clear up the queue so it does not go on forever"""
-    if time.time() = state["alarm"] >= 4:
-        purge_requests(request_queue)
-        state["alarm"] = time.time()
+    # if time.time() = state["alarm"] >= 4:
+      #  purge_requests(request_queue)
+      #  state["alarm"] = time.time()
 
     if pkt.src_ip == my_ip and pkt.opcode == 1:
         print(f"[OUTGOING] request -> {pkt.dest_ip}")
@@ -48,7 +48,7 @@ def handle_packet(packet, state):
                         print("Warning: Spoof detected")
                         remove_cache(arp_cache, pkt)
 
-       elif pkt.opcode == 2:
+        elif pkt.opcode == 2:
             print(f"[INCOMING] reply <- {pkt.src_ip}")
             if pkt.src_ip in request_queue:
                 entry = request_queue[pkt.src_ip]
