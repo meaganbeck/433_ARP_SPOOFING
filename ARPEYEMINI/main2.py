@@ -10,9 +10,13 @@ from sniffer_logic import handle_packet
 """Macros"""
 INTERFACE_STATE = {}
 INTERFACES = []
-RUNNING = TRUE
+RUNNING = True
 
 def setup_interfaces():
+    """
+    Parameters: User's personal network configuration
+
+    """
     global INTERFACES
 
     for iface in netifaces.interfaces():
@@ -20,7 +24,9 @@ def setup_interfaces():
         if iface.startswith("lo"):
             continue
 
-        addrs = netifaces.AF_INET not in addrs: # IPv4
+        addrs = netifaces.ifaddresses(iface) # IPv4
+        
+        if netifaces.AF_INET not in addrs:
             continue
 
         ip = addrs[netifaces.AF_INET][0]["addr"]
@@ -29,7 +35,7 @@ def setup_interfaces():
         print(f"[+] Using interfaces {iface}")
 
         subprocess.run(
-            ["sysctrl", f"net.ipv4.conf.{iface}.arp_accept=0"], stdout=subprocess.DEVNULL        
+            ["sysctl", f"net.ipv4.conf.{iface}.arp_accept=0"], stdout=subprocess.DEVNULL        
         )
 
         INTERFACE_STATE[iface] = {
@@ -51,9 +57,13 @@ def restore_kernel():
 
 def signal_handler(sig, frame):
     global RUNNING
-    RUNNING = FALSE
+    RUNNING = False
 
 def main():
+    """
+    Parameters: User Network Configuration
+    Res: A live packet capture on all interfaces that sniffs continously. handle_packet only acts when it is an ARP packet which has been received.
+    """
     if os.geteuid() != 0:
         print("Run with sudo.")
         return
@@ -70,10 +80,10 @@ def main():
 
     for packet in capture.sniff_continuously():
         
-        if not RUNNING:
+        if not RUNNING: # capture has ended
             break
 
-        iface = packet_sniffed_on
+        iface = packet.sniffed_on
 
         if iface not in INTERFACE_STATE:
             continue
