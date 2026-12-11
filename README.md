@@ -1,46 +1,62 @@
-# ArpEyeMini
-**#Overview:**\
-This software is intended to detect and mitigate ARP spoofing attacks on a local network. ARP spoofing is a common attack over a network in which the attacker sends ARP messages to the user, claiming to possess an IP address that is not their own. This leads to traffic being redirected to the attacker's machine.
+# ArpEyeMini — passive ARP anomaly detector (lab MVP)
 
-**#Architecture:**\
-ONE python process
-ONE tshark capture
-MULTI-INTERFACE awareness
-EVENT-DRIVEN packet loop
-PER-Interface state containers
-GRACEFUL shutdown + kernel restore
+Single Python process; one PyShark/TShark capture across selected interfaces;
+per-interface state; a pure, testable detection engine. **No automatic blocking**:
+alerts are evidence for investigation, not verified attack attribution.
 
-**#Features:**\
-Continuous capture of ARP packets on the user’s network interface.
-Detection of both incoming and outgoing ARP requests and replies.
-Detection of ARP spoofing attempts by comparing ARP cache entries with incoming ARP packets.
-Removal of suspicious ARP cache entries and dropping of associated packets. 
+## Tests (no root or network needed)
 
-**#Requirements:**\
-Python 3.7 or newer
-Debian Linux or a derivative (Ubuntu, Kali Linux)
+```bash
+python3 -m unittest discover -s tests -v
+```
 
+## Linux lab setup
 
-**#Dependencies:**\
+Use an **isolated, host-only / internal virtual switch** with no physical uplink,
+bridging, NAT, or forwarding to your production/home LAN. Give three VMs fixed IPs
+on a dedicated lab subnet, e.g. `10.10.10.10/24` (monitor), `.20` (peer), `.30`
+(test sender). Keep the attack traffic entirely inside the lab. On the monitor:
 
-Tshark 
-Pyshark
-Scapy
-Netifaces
+```bash
+sudo apt update
+sudo apt install -y tshark python3-venv python3-dev build-essential
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+ip -br addr
+sudo .venv/bin/python main.py --interface <LAB_INTERFACE>
+```
 
+Use `tshark -i <LAB_INTERFACE> -f arp` independently to check whether the
+interface sees ARP traffic. The monitor must be able to observe the sender's
+broadcasts or frames addressed to it; a virtual switch doesn't mirror other
+VMs' unicast frames automatically.
 
-**#Usage:**\
-ArpEyeMini is a terminal-based program. The subprocesses for each interface will run until killed; the main "watchdog" program performs cleanup and resets kernel parameters to their default settings. 
+## Isolated Ettercap validation
 
-To run ArpEyeMini, navigate inside the program folder, open a terminal, and run the following command: 
-  sudo -E python3 main.py
+1. Start the detector on the lab monitor. Start Wireshark/TShark separately if
+   you want packet-by-packet evidence.
+2. Produce ordinary ARP requests/replies with `ping` and clear only a **lab**
+   VM's neighbor entry, as necessary.
+3. In the lab sender VM, use Ettercap only against these isolated test machines
+   to exercise ARP MITM/poisoning; do not bridge the lab to an external network.
+4. Confirm the monitor receives the modified ARP claims. Look for
+   `mapping_conflict`, `local_ip_claim`, and/or `competing_replies`.
+5. Inspect `ip neigh show` on affected VMs to confirm whether the kernel neighbor
+   table actually changed. An alert is **not** packet blocking or prevention.
 
-The program will begin capturing ARP packets on the local network interface.
-If suspicious activity is detected, the script will take actions to mitigate the threat, removing ARP cache entries and dropping suspicious packets. 
+## Limitations
 
-**#Credits:**\
-Wireshark - This software relies on Wireshark, a network protocol analyzer.
-  https://www.wireshark.org/ \
-Scapy - This software relies on Scapy, a powerful interactive packet manipulation library. 
-  https://scapy.net/
+- The first observed IP/MAC mapping is an **untrusted baseline** (TOFU): if the
+  initial packet is forged, the detector cannot identify the authentic owner.
+- MAC changes can be legitimate: DHCP moves, failover, NIC replacement, etc.
+- Replies might be unseen, and virtual switches may not expose unicast traffic.
+- Some gratuitous ARP packets are expected; informational alerts aren't proof.
+- A passive sniffer cannot prevent the kernel from accepting poisoned ARP.
+- No sysctl changes, kernel neighbor deletion, or firewall rules occur.
+- Designed for IPv4 ARP only, not IPv6 NDP.
 
+## Follow-on design
+
+Add verified trusted mappings (static neighbor list) and explicit opt-in
+mitigation after validating detection. Use narrow, interface-specific actions,
+audit every action, and restore original system settings in a `finally` block.
